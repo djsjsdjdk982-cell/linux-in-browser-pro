@@ -1,0 +1,2 @@
+此项目基于 https://github.com/djsjsdjdk982-cell/linux-in-browser 改造。
+原项目未附带 LICENSE 文件；本衍生项目沿用同一代码来源与 v86（BSD-3-Clause）组件的授权。
