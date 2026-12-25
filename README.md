@@ -20,6 +20,7 @@
 - `build/v86-fallback.wasm` — v86 备用 WebAssembly 模块
 - `bios/seabios.bin`、`bios/vgabios.bin` — 模拟机 BIOS（必需，缺了内核起不来）
 - `image/alpine-virt-3.25.1-x86.iso` — Alpine Linux 3.25.1 (x86) 官方 ISO
+- `image/alpine-vmlinuz-virt.bin`、`image/alpine-initramfs-virt.bin` — 直接引导用的内核与 initramfs
 - `start.sh` — 启动本地静态服务器的脚本
 - `license.txt` — 来源与授权说明
 
