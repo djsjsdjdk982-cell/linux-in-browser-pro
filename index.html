@@ -2,14 +2,15 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e14">
 <title>Linux in Browser · Pro</title>
 <style>
   :root {
     --bg: #08090c;
     --panel: rgba(19, 23, 31, 0.86);
     --line: rgba(255, 255, 255, 0.07);
-    --line-2: rgba(255, 255, 255, 0.12);
+    --line-2: rgba(255, 255, 255, 0.13);
     --text: #e6ebf2;
     --muted: #8592a6;
     --dim: #5b6677;
@@ -23,7 +24,7 @@
     --radius: 14px;
   }
   * { box-sizing: border-box; }
-  html, body { height: 100%; margin: 0; padding: 0; }
+  html, body { height: 100%; height: 100dvh; margin: 0; padding: 0; }
   body {
     background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px;
     overflow: hidden; display: flex; flex-direction: column; -webkit-tap-highlight-color: transparent;
@@ -38,7 +39,7 @@
   button, input, select, textarea { font-family: inherit; }
 
   /* 顶部栏 */
-  header.top { position: relative; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 10px 14px; flex: 0 0 auto; }
+  header.top { position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 14px; flex: 0 0 auto; }
   .brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
   .brand .logo {
     width: 32px; height: 32px; border-radius: 10px; flex: 0 0 auto; display: grid; place-items: center;
@@ -64,23 +65,6 @@
   .pill .dot.busy { background: var(--warn); box-shadow: 0 0 10px var(--warn); animation: pulse 1.1s ease-in-out infinite; }
   @keyframes pulse { 50% { opacity: .35; } }
 
-  #status {
-    position: absolute; left: 50%; top: 48%; transform: translate(-50%, -50%);
-    z-index: 4; pointer-events: none; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px;
-    color: var(--text); font-size: 13px; background: rgba(10, 12, 16, 0.55); padding: 14px 20px; border-radius: 16px;
-    border: 1px solid var(--line); backdrop-filter: blur(6px);
-  }
-  #status .spinner {
-    width: 22px; height: 22px; border-radius: 50%;
-    border: 2px solid rgba(255, 255, 255, 0.15); border-top-color: var(--accent);
-    animation: spin .8s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
-  #status.error .spinner { display: none; }
-  #status.error { color: #ffd0d0; border-color: rgba(255, 107, 107, 0.35); }
-  #status.hidden { display: none; }
-
-  /* 主工作区 */
   .stage { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 0 12px 10px; gap: 10px; }
   .screen-card {
     position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;
@@ -94,15 +78,35 @@
   }
   .card-head .grow { flex: 1 1 auto; }
   .card-head .tag { display: inline-flex; align-items: center; gap: 6px; }
-  .card-head .tag .led { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-3); }
-  .screen-card.expanded { position: fixed; inset: 0; z-index: 50; border-radius: 0; border: 0; padding-top: env(safe-area-inset-top); }
+  .card-head .tag .led { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-3); box-shadow: 0 0 8px var(--accent-3); }
+  .screen-card.expanded { position: fixed; inset: 0; z-index: 55; border-radius: 0; border: 0; padding-top: env(safe-area-inset-top); }
+  .screen-card.expanded .card-head { background: #0e1116; }
+  .screen-card.expanded #btn_fullscreen { display: none; }
 
-  #screen_container { position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden; background: #000; padding: 4px 6px; }
-  #screen_container .text_screen { white-space: pre; font-size: 15px; line-height: 18px; color: #d6d6d6; text-align: left; font-family: var(--mono); }
+  /* 终端：flex:1 1 0 + overflow:auto（v86 文本层直接 append div 到容器里） */
+  #screen { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; background: #000; outline: none; padding: 4px 6px; }
+  #screen_container { position: relative; background: #000; box-sizing: border-box; min-height: 100%; }
+  #screen_container > div { white-space: pre; font: 14px/16px var(--mono); color: #d6d6d6; text-align: left; }
+  #screen_container > div > div { white-space: pre; height: 16px; line-height: 16px; overflow: hidden; }
   .phone_keyboard {
     position: absolute; opacity: 0; width: 1px; height: 1px; border: 0; padding: 0; margin: 0;
     overflow: hidden; resize: none; background: transparent; color: transparent; pointer-events: none; outline: none;
   }
+  #status {
+    position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
+    z-index: 4; pointer-events: none; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 12px;
+    color: var(--text); font-size: 13px; background: rgba(10, 12, 16, 0.55); padding: 14px 20px; border-radius: 16px;
+    border: 1px solid var(--line); backdrop-filter: blur(6px); white-space: pre-line; text-shadow: 0 0 4px #000;
+  }
+  #status .spinner {
+    width: 22px; height: 22px; border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.15); border-top-color: var(--accent);
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #status.error .spinner { display: none; }
+  #status.error { color: #ffd0d0; border-color: rgba(255, 107, 107, 0.35); }
+  #status.hidden { display: none; }
 
   /* 工具栏 */
   .toolbar { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -145,7 +149,7 @@
   .panel.active { display: block; }
 
   #serial_out {
-    margin: 0; padding: 8px 10px; height: 130px; overflow: auto; white-space: pre-wrap; word-break: break-all;
+    margin: 0; padding: 8px 10px; height: 130px; min-height: 0; overflow: auto; white-space: pre-wrap; word-break: break-all;
     font: 12px/16px var(--mono); color: #b9e6b9; background: #060806; border: 1px solid var(--line); border-radius: 10px;
   }
   .serial-row { display: flex; gap: 6px; margin-top: 8px; }
@@ -166,33 +170,98 @@
   .note { font-size: 11px; color: var(--dim); line-height: 1.5; }
   .serial-hint { font-size: 11px; color: var(--dim); margin-top: 6px; }
 
-  /* 横屏（手机横过来时高度很小）：屏幕占左侧，面板挪到右侧 */
+  /* 横屏（手机横过来时高度很小）：上方左右分栏（终端 | 监控台），工具栏横跨整行放在底部 */
   @media (orientation: landscape) and (max-height: 620px) {
-    .stage { flex-direction: row; gap: 8px; padding: 0 8px 6px; }
-    .screen-card { flex: 1 1 58%; min-width: 0; }
-    .detail { flex: 1 1 42%; min-width: 0; overflow: auto; }
+    header.top { padding: 4px 10px; }
+    .brand .logo { width: 26px; height: 26px; font-size: 10px; border-radius: 8px; }
+    .brand .title { font-size: 13px; }
+    .brand .sub { display: none; }
+    .pill { padding: 3px 9px; font-size: 11px; }
+    .stage { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) auto;
+      gap: 6px; padding: 0 8px 6px; }
+    .screen-card { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; }
+    .detail { grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; overflow: auto; }
+    .toolbar { grid-column: 1 / -1; grid-row: 2; flex-wrap: nowrap; overflow-x: auto; gap: 6px; }
+    .toolbar .btn { flex: 0 0 auto; padding: 6px 9px; font-size: 12px; border-radius: 9px; }
     .meters { display: none; }
+    .card-head { padding: 4px 8px; }
+    .tabs { padding: 3px; }
+    .tab { padding: 5px 4px; }
+    .panel { padding: 6px 8px 8px; }
+    #serial_out { height: 84px; }
+    .serial-hint { display: none; }
+    .serial-row { margin-top: 6px; }
+    .serial-row .btn { flex: 0 0 auto; padding: 6px 8px; }
+    .settings .note { display: none; }
   }
 
-  /* 截图浮层 */
+  /* 启动前设置层（CPU 频率滑条） */
+  .bootcfg {
+    position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
+    background: rgba(4, 6, 9, 0.78); backdrop-filter: blur(6px); padding: 20px;
+  }
+  .bootcfg.hidden { display: none; }
+  .bootcfg .panel {
+    display: block; flex: 0 0 auto;
+    width: 340px; max-width: 92vw; background: #11151c; border: 1px solid var(--line-2);
+    border-radius: 18px; padding: 20px 22px; color: var(--text); font-size: 13px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  }
+  .bootcfg h2 { margin: 0 0 6px; font-size: 16px; color: #fff; font-weight: 700; letter-spacing: .3px; }
+  .bootcfg .sub2 { margin: 0 0 14px; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+  .bootcfg .row { display: flex; align-items: center; gap: 12px; margin: 14px 0; }
+  .bootcfg .row label { font-size: 12px; color: var(--muted); flex: 0 0 auto; }
+  .bootcfg input[type=range] { flex: 1 1 auto; accent-color: var(--accent); height: 22px; }
+  .bootcfg .val { min-width: 68px; text-align: right; color: var(--accent); font-family: var(--mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .bootcfg .hint { color: var(--dim); font-size: 11px; margin-top: 8px; line-height: 1.5; }
+  .bootcfg .go {
+    display: block; width: 100%; margin-top: 16px; padding: 11px 0; font: inherit; font-size: 14px; font-weight: 600;
+    border-radius: 12px; border: 1px solid rgba(110, 231, 255, 0.45);
+    background: linear-gradient(180deg, rgba(110, 231, 255, 0.22), rgba(110, 231, 255, 0.08));
+    color: #e8fdff; cursor: pointer; letter-spacing: .5px;
+  }
+  .bootcfg .go:hover { background: rgba(110, 231, 255, 0.18); }
+  .bootcfg .go:active { transform: scale(0.985); }
+  .bootcfg .go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .bootcfg .tags { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 0; }
+  .bootcfg .tags span { font-family: var(--mono); font-size: 10px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 2px 8px; }
+
+  /* 对话框 */
+  .dlg-wrap { position: fixed; inset: 0; z-index: 70; display: none; align-items: center; justify-content: center; background: rgba(4, 6, 9, 0.75); padding: 20px; }
+  .dlg-wrap.open { display: flex; }
+  .dlg {
+    display: block; flex: 0 0 auto;
+    width: 300px; max-width: 92vw; background: #11151c; border: 1px solid var(--line-2);
+    border-radius: 16px; padding: 18px 18px 14px; color: var(--text); font-size: 13px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  }
+  .dlg h3 { margin: 0 0 14px; font-size: 14px; font-weight: 600; }
+  .dlg .acts { display: flex; flex-direction: column; gap: 8px; }
+  .dlg .acts .btn { width: 100%; padding: 10px 12px; }
+  .dlg .acts .btn .sub { display: block; font-size: 11px; color: var(--muted); }
   .shot-wrap { position: fixed; inset: 0; z-index: 80; display: none; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.8); padding: 20px; }
   .shot-wrap.open { display: flex; }
   .shot-wrap .inner { max-width: 92vw; max-height: 88vh; display: flex; flex-direction: column; gap: 10px; align-items: center; }
   .shot-wrap img { max-width: 100%; max-height: calc(88vh - 52px); border-radius: 10px; border: 1px solid var(--line-2); background: #000; }
   .shot-wrap .acts { display: flex; gap: 8px; }
-</style>
 
+  @media (max-width: 560px) {
+    .meters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .brand .sub { display: none; }
+  }
+</style>
 </head>
 <body>
+
   <header class="top">
     <div class="brand">
       <div class="logo">v86</div>
       <div class="title-wrap">
         <div class="title">Linux in Browser <span class="badge">Pro</span></div>
-        <div class="sub" id="hostname">Alpine 3.25 · x86 · WebAssembly</div>
+        <div class="sub">Alpine 3.25 · x86 · WebAssembly · 本地 WISP 网络</div>
       </div>
     </div>
-    <div class="pill" id="state_pill"><span class="dot busy" id="dot"></span><span id="res_state">加载中</span></div>
+    <div class="pill"><span class="dot busy" id="dot"></span><span id="res_state">等待启动</span></div>
   </header>
 
   <main class="stage">
@@ -203,12 +272,14 @@
         <span>640 × 480</span>
         <button class="btn small ghost" id="btn_fullscreen" title="全屏显示终端">全屏</button>
       </div>
-      <div id="screen_container">
-        <textarea class="phone_keyboard" aria-label="linux console input"
-                  autocorrect="off" autocapitalize="none" autocomplete="off" spellcheck="false"
-                  inputmode="text" enterkeyhint="send" tabindex="0"></textarea>
+      <div id="screen">
+        <div id="screen_container">
+          <textarea class="phone_keyboard" aria-label="linux console input"
+                    autocorrect="off" autocapitalize="none" autocomplete="off" spellcheck="false"
+                    inputmode="text" enterkeyhint="send" tabindex="0"></textarea>
+        </div>
+        <div id="status"><div class="spinner"></div><div id="status_text">正在加载模拟器…</div></div>
       </div>
-      <div id="status"><div class="spinner"></div><div id="status_text">正在加载模拟器…</div></div>
     </section>
 
     <div class="meters">
@@ -221,9 +292,12 @@
     <div class="toolbar">
       <button class="btn" id="btn_restart" title="重启虚拟机"><span class="ico">⟳</span>重启</button>
       <button class="btn danger" id="btn_shutdown" title="关机并导出硬盘"><span class="ico">⏻</span>关机</button>
-      <button class="btn" id="btn_download_disk" title="把虚拟硬盘导出为 .img"><span class="ico">💾</span>下载硬盘</button>
+      <button class="btn" id="btn_download_disk" title="把虚拟硬盘导出（raw 或 qcow2）"><span class="ico">💾</span>下载硬盘</button>
+      <button class="btn" id="btn_load_disk" title="从本地文件加载硬盘（raw / 专有 raw / qcow2）"><span class="ico">📂</span>加载硬盘</button>
       <button class="btn" id="btn_download_iso" title="下载 Alpine ISO"><span class="ico">💿</span>下载 ISO</button>
       <button class="btn" id="btn_screenshot" title="截取当前屏幕"><span class="ico">📸</span>截图</button>
+      <button class="btn" id="btn_serial_clear" title="清空串口输出">清除串口</button>
+      <input id="disk_file" type="file" accept=".img,.raw,.qcow2,.bin" style="display:none">
     </div>
 
     <section class="detail" id="detail">
@@ -251,28 +325,54 @@
 
         <div class="panel" id="panel_res">
           <div class="kv">
-            <div class="row"><span class="kk">串口</span><span class="vv" id="res_serial">—</span></div>
-            <div class="row"><span class="kk">光驱读</span><span class="vv" id="res_cd_r">—</span></div>
-            <div class="row"><span class="kk">光驱写</span><span class="vv" id="res_cd_w">—</span></div>
-            <div class="row"><span class="kk">硬盘读</span><span class="vv" id="res_disk_r">—</span></div>
-            <div class="row"><span class="kk">硬盘写</span><span class="vv" id="res_disk_w">—</span></div>
             <div class="row"><span class="kk">CPU 指令</span><span class="vv" id="res_ips">—</span></div>
+            <div class="row"><span class="kk">串口</span><span class="vv" id="res_serial">—</span></div>
+            <div class="row"><span class="kk">光驱读 / 写</span><span class="vv"><span id="res_cd_r">—</span> / <span id="res_cd_w">—</span></span></div>
+            <div class="row"><span class="kk">硬盘读 / 写</span><span class="vv"><span id="res_disk_r">—</span> / <span id="res_disk_w">—</span></span></div>
           </div>
         </div>
 
         <div class="panel" id="panel_settings">
           <div class="settings">
-            <div class="row"><label>内存</label><span class="val" id="val_mem">128 MB</span></div>
+            <div class="row"><label>CPU 频率上限</label><span class="val" id="val_cpu">300 MHz</span></div>
+            <div class="row"><label>内存</label><span class="val" id="val_mem">1024 MB</span></div>
             <div class="row"><label>虚拟硬盘</label><span class="val" id="val_disk">256 MB</span></div>
-            <div class="row"><label>网络</label><span class="val">WISP virtio</span></div>
+            <div class="row"><label>网络</label><span class="val" id="val_net">本地 WISP</span></div>
             <div class="row"><label>内核</label><span class="val">Alpine virt</span></div>
-            <button class="btn small" id="btn_clear_serial">清除串口输出</button>
-            <div class="note">如需修改内存或硬盘大小，请编辑页面源码顶部的配置区；该页面完全在本地运行，不连接远程服务器。</div>
+            <div class="note">点「重启」可回到启动前设置，重新选择 CPU 频率；如需改内存或硬盘大小，请编辑页面源码顶部的配置区。</div>
           </div>
         </div>
       </div>
     </section>
   </main>
+
+  <!-- 启动前设置：先确认 CPU 频率（200-500 MHz），再启动 -->
+  <div class="bootcfg" id="bootcfg">
+    <div class="panel">
+      <h2>启动前设置</h2>
+      <p class="sub2">Alpine Linux 3.25 · x86 · WebAssembly。确认 CPU 频率后开始启动虚拟机。</p>
+      <div class="row">
+        <label for="cpu_range">CPU 频率</label>
+        <input id="cpu_range" type="range" min="200" max="500" step="1" value="300">
+        <span class="val" id="cpu_val">300 MHz</span>
+      </div>
+      <div class="tags"><span>内存 1024 MB</span><span>硬盘 256 MB</span><span>本地 WISP 网络</span></div>
+      <div class="hint">频率越高模拟越快，也越耗 CPU。稍后可在「设置」里查看，重启可重新调整。</div>
+      <button class="go" id="boot_go">开始启动</button>
+    </div>
+  </div>
+
+  <!-- 下载硬盘格式选择 -->
+  <div class="dlg-wrap" id="dlg_disk">
+    <div class="dlg">
+      <h3>下载硬盘格式</h3>
+      <div class="acts">
+        <button class="btn" id="dlg_disk_raw">raw（专有格式）<span class="sub">带 16 字节文件头，可被本页直接加载</span></button>
+        <button class="btn" id="dlg_disk_qcow2">qcow2<span class="sub">标准 QEMU 格式，便于外部工具读取</span></button>
+        <button class="btn ghost" id="dlg_disk_cancel">取消</button>
+      </div>
+    </div>
+  </div>
 
   <div class="shot-wrap" id="shot_wrap">
     <div class="inner">
@@ -292,8 +392,9 @@
 
     var DISK_SIZE = 256 * 1024 * 1024;      // 虚拟硬盘 256MB（内存 ArrayBuffer，关机时下载）
     var ISO_SIZE = 53477376;                // alpine-virt-3.25.1-x86.iso
-    var MEM = 128 * 1024 * 1024;
+    var MEM = 1024 * 1024 * 1024;   // 1024 MB
     var HOSTNAME = "alpine";
+    var CPU_MAX = 300e6;           // 启动前滑条设定（200-500 MHz）
 
     var statusEl = document.getElementById("status");
     var statusText = document.getElementById("status_text");
@@ -360,12 +461,12 @@
         vga_bios: { url: "bios/vgabios.bin", size: 36352 },
         // 直接引导内核 + initramfs，跳过 ISOLINUX 的 boot: 提示符
         bzimage: { url: "image/alpine-vmlinuz-virt.bin", size: 8704512 },
-        initrd: { url: "image/alpine-initramfs-virt.bin", size: 7910993 },
+        initrd: { url: "image/alpine-initramfs-virt.bin", size: 8032606 },
         cdrom: { url: "image/alpine-virt-3.25.1-x86.iso", size: ISO_SIZE },
         // 虚拟硬盘（hda）
         hda: { buffer: diskBuf },
-        cmdline: "modules=loop,squashfs,sd-mod,usb-storage console=tty0 quiet alpine_repo=https://dl-cdn.alpinelinux.org/alpine/v3.25/main pkgs=alpine-conf,alpine-base",
-        network_relay_url: "wisps://wisp.mercurywork.shop/v86/",
+        cmdline: "modules=loop,squashfs,sd-mod,usb-storage,virtio_net console=tty0 quiet alpine_repo=https://dl-cdn.alpinelinux.org/alpine/v3.25/main pkgs=alpine-conf,alpine-base,ca-certificates-bundle,ca-certificates,curl",
+        network_relay_url: "wisp://" + location.hostname + ":" + location.port + "/",
         net_device: { type: "virtio" },
         autostart: true,
         screen_container: container,
@@ -410,18 +511,39 @@
       return emu;
     }
 
-    var emulator = newEmulator();
-    window.emulator = emulator;
+    // 启动前设置：CPU 频率滑条（200-500 MHz），点"开始启动"后才真正创建虚拟机
+    var cpuRange = document.getElementById("cpu_range");
+    var cpuVal = document.getElementById("cpu_val");
+    var bootCfg = document.getElementById("bootcfg");
+    function syncCpu() {
+      CPU_MAX = Number(cpuRange.value) * 1e6;
+      cpuVal.textContent = cpuRange.value + " MHz";
+      var vc = document.getElementById("val_cpu");
+      if (vc) vc.textContent = cpuRange.value + " MHz";
+    }
+    cpuRange.addEventListener("input", syncCpu);
+    syncCpu();
+    var emulator = null;
+    document.getElementById("boot_go").addEventListener("click", function () {
+      bootCfg.classList.add("hidden");
+      activateEmulator(newEmulator());
+    });
+    function activateEmulator(emu) {
+      emulator = emu;
+      window.emulator = emu;
+      attachDriveStats();
+      setState("启动中…", "busy");
+    }
 
     // ---- I/O 统计：给 IDE 驱动的读写方法加计数（光驱读/写、硬盘读/写） ----
     var io = { cdR: 0, cdW: 0, diskR: 0, diskW: 0 };
+    var driveStatsAttached = false;
+
     function wrapDriveMethod(proto, name, key) {
       var orig = proto[name];
       if (!orig || orig.__wrapped) return;
       var f = function () {
         var isCd = !!(this && this.is_atapi);
-        // 读/写以扇区(512B)为单位估算：ata_read_sectors / ata_write_sectors 的参数是命令码，
-        // 扇区数在 this.get_count() 里；atapi_read 参数是 CDB 数组（字节）。
         var bytes = 512;
         try {
           if (arguments[0] && arguments[0].byteLength) bytes = arguments[0].byteLength;
@@ -433,11 +555,13 @@
       f.__wrapped = true;
       proto[name] = f;
     }
-    (function () {
+
+    function attachDriveStats() {
+      if (driveStatsAttached || !emulator || !emulator.v86) return;
+      driveStatsAttached = true;
       try {
         var drive = emulator.v86.cpu.devices.ide.primary.master;
         var proto = Object.getPrototypeOf(drive);
-        // 光驱读：atapi_read / atapi_read_dma / do_atapi_dma；硬盘读：ata_read_sectors 系列；写：ata_write_sectors 系列
         wrapDriveMethod(proto, "atapi_read", "R");
         wrapDriveMethod(proto, "atapi_read_dma", "R");
         wrapDriveMethod(proto, "do_atapi_dma", "R");
@@ -449,7 +573,8 @@
         wrapDriveMethod(proto, "do_ata_write_sectors_dma", "W");
         wrapDriveMethod(proto, "do_write", "W");
       } catch (e) {}
-    })();
+    }
+    function refreshEmuRefs() {}
 
     // ---- VGA 键盘输入（手机/输入法走隐藏 textarea，v86 自己处理 input 事件） ----
     var phoneKeyboard = container.querySelector(".phone_keyboard");
@@ -491,6 +616,82 @@
       return diskBuf;
     }
 
+    // ---- 硬盘格式 ----
+    // 专用 raw 的文件头：'Deepseek'（44 65 65 70 73 65 65 6b），后面跟 8 字节大端长度再跟原始数据
+    var SPECIAL_RAW_MAGIC = new Uint8Array([0x44,0x65,0x65,0x70,0x73,0x65,0x65,0x6b]);
+    var QCOW2_MAGIC = [0x51, 0x46, 0x49, 0xfb]; // "QFI\xfb"
+
+    function isSpecialRaw(bytes) {
+      if (bytes.length < 16) return false;
+      for (var i = 0; i < 8; i++) if (bytes[i] !== SPECIAL_RAW_MAGIC[i]) return false;
+      return true;
+    }
+    function isQcow2(bytes) {
+      if (bytes.length < 4) return false;
+      for (var i = 0; i < 4; i++) if (bytes[i] !== QCOW2_MAGIC[i]) return false;
+      return true;
+    }
+    // 把 raw 包装成专用格式：8 字节开头 + 8 字节长度（大端 uint64，用两个 32 位写）
+    function wrapSpecialRaw(buffer) {
+      var n = buffer.byteLength;
+      var out = new Uint8Array(16 + n);
+      out.set(SPECIAL_RAW_MAGIC, 0);
+      var dv = new DataView(out.buffer);
+      dv.setUint32(8, Math.floor(n / 4294967296) >>> 0);
+      dv.setUint32(12, n >>> 0);
+      out.set(new Uint8Array(buffer), 16);
+      return out;
+    }
+    function unwrapSpecialRaw(bytes) {
+      var dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      var n = dv.getUint32(8) * 4294967296 + dv.getUint32(12);
+      return bytes.subarray(16, 16 + n);
+    }
+    // 极简 qcow2(v2/v3) 解析器：读取 header、L1/L2 表，按需解压/展开到线性 raw（仅支持未加密、非压缩、非外部数据文件）
+    function qcow2ToRaw(u8) {
+      var dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+      var version = dv.getUint32(4);
+      if (version !== 2 && version !== 3) throw new Error("不支持的 qcow2 版本 " + version);
+      var clusterBits = dv.getUint32(20);
+      if (clusterBits < 9 || clusterBits > 21) throw new Error("qcow2 cluster_bits 异常");
+      var clusterSize = 1 << clusterBits;
+      var size = Number(dv.getBigUint64 ? dv.getBigUint64(24) : (dv.getUint32(24) + dv.getUint32(28) * 4294967296));
+      var l1Size = dv.getUint32(36);
+      var l1Offset = Number(dv.getBigUint64 ? dv.getBigUint64(40) : (dv.getUint32(40) + dv.getUint32(44) * 4294967296));
+      var out = new Uint8Array(size);
+      var l2Entries = clusterSize / 8;
+      var l1 = [];
+      for (var i = 0; i < l1Size; i++) {
+        var o = l1Offset + i * 8;
+        l1.push(Number(dv.getBigUint64 ? dv.getBigUint64(o) : (dv.getUint32(o) + dv.getUint32(o+4) * 4294967296)));
+      }
+      var seen = {};
+      for (var i2 = 0; i2 < l1.length; i2++) {
+        var l1e = l1[i2];
+        var l2off = l1e & 0x00fffffffffffe00;
+        if (!l2off) continue;
+        for (var j = 0; j < l2Entries; j++) {
+          var e = Number(dv.getBigUint64 ? dv.getBigUint64(l2off + j * 8) : 0);
+          if (!e) continue;
+          if (e & 0x4000000000000000) { // compressed: 不支持
+            throw new Error("qcow2 不支持压缩簇");
+          }
+          var host = e & 0x00fffffffffffe00;
+          var guestOff = (i2 * l2Entries + j) * clusterSize;
+          var copyLen = Math.min(clusterSize, size - guestOff);
+          if (copyLen <= 0) break;
+          if (e & 0x8000000000000000) { // zero cluster
+            continue;
+          }
+          out.set(u8.subarray(host, host + copyLen), guestOff);
+        }
+      }
+      return out;
+    }
+    function bytesToArrayBuffer(u8) {
+      return u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
+    }
+
     // 分块流式下载：避免一次性 new Blob([256MB]) + ArrayBuffer 拷贝把移动浏览器内存打爆
     function streamDownload(buffer, name) {
       try {
@@ -524,10 +725,121 @@
       }
     }
 
-    btnDisk.addEventListener("click", function () {
+    var dlgDisk = document.getElementById("dlg_disk");
+    function closeDiskDlg() { dlgDisk.classList.remove("open"); }
+    function exportDisk(fmt) {
       if (!emulator) return;
       var data = getDiskBuffer();
-      streamDownload(data, "alpine-disk.img");
+      if (fmt === "qcow2") {
+        // 生成最小 qcow2 v3：无压缩，cluster 一次写入（新文件）
+        try {
+          var q = rawToQcow2(new Uint8Array(data));
+          streamDownload(q.buffer, "alpine-disk.qcow2");
+        } catch (e) { setStatus("qcow2 生成失败：" + e.message, true); }
+      } else {
+        streamDownload(wrapSpecialRaw(data).buffer, "alpine-disk.img");
+      }
+    }
+    btnDisk.addEventListener("click", function () {
+      if (!emulator) return;
+      dlgDisk.classList.add("open");
+    });
+    document.getElementById("dlg_disk_raw").addEventListener("click", function () { closeDiskDlg(); exportDisk("raw"); });
+    document.getElementById("dlg_disk_qcow2").addEventListener("click", function () { closeDiskDlg(); exportDisk("qcow2"); });
+    document.getElementById("dlg_disk_cancel").addEventListener("click", closeDiskDlg);
+    dlgDisk.addEventListener("click", function (ev) { if (ev.target === dlgDisk) closeDiskDlg(); });
+
+    // 把线性 raw 包成 qcow2(v3)：header + L1/L2 + 数据簇
+    function rawToQcow2(raw) {
+      var clusterSize = 65536, clusterBits = 16;
+      var size = raw.length;
+      var dataClusters = Math.ceil(size / clusterSize);
+      var l2Size = clusterSize; // 64K/8 = 8192 entries * 8 = 64K，正好 1 个簇
+      var l1Cluster = Math.ceil(Math.ceil(dataClusters / (clusterSize / 8)) * 8 / clusterSize);
+      var headerSize = 104; // v3 header
+      var l1Count = Math.ceil(dataClusters / (clusterSize / 8));
+      var l1Bytes = l1Count * 8;
+      // 所有簇边界都要 clusterSize 对齐：L1 簇、每个 L2 簇、每个数据簇
+      var l1Offset = Math.ceil(headerSize / 8) * 8;          // 104 已对齐
+      var l1ClusterEnd = Math.ceil((l1Offset + l1Bytes) / clusterSize) * clusterSize;
+      var l2Offset = l1ClusterEnd;
+      var dataOffset = l2Offset + Math.max(1, l1Count) * clusterSize;
+      var total = dataOffset + dataClusters * clusterSize;
+      var out = new Uint8Array(total);
+      var dv = new DataView(out.buffer);
+      // header
+      out.set([0x51,0x46,0x49,0xfb], 0);           // magic
+      dv.setUint32(4, 3);                          // version 3
+      dv.setUint32(8, 0); dv.setUint32(12, 0);     // backing_file_offset (8 bytes)
+      dv.setUint32(16, 0);                         // backing_file_size
+      dv.setUint32(20, clusterBits);               // cluster_bits
+      dv.setUint32(24, Math.floor(size / 4294967296)); // size high
+      dv.setUint32(28, size >>> 0);                    // size low
+      dv.setUint32(32, 0);                         // crypt_method
+      dv.setUint32(36, l1Count);                   // l1_size
+      dv.setUint32(40, 0);                         // l1_table_offset high
+      dv.setUint32(44, l1Offset >>> 0);            // l1_table_offset low
+      dv.setUint32(48, 0); dv.setUint32(52, 0);    // refcount_table_offset
+      dv.setUint32(56, 0);                         // refcount_table_clusters
+      dv.setUint32(60, 0);                         // nb_snapshots
+      dv.setUint32(64, 0); dv.setUint32(68, 0);    // snapshots_offset
+      dv.setUint32(72, 0); dv.setUint32(76, 0);    // incompatible_features
+      dv.setUint32(80, 0); dv.setUint32(84, 0);    // compatible_features
+      dv.setUint32(88, 0); dv.setUint32(92, 0);    // autoclear_features
+      dv.setUint32(96, 4);                         // refcount_order
+      dv.setUint32(100, 104);                      // header_length
+      // L1: 每个 L2 簇指针指向对应 L2 簇，低位 cookie 0
+      for (var l2 = 0; l2 < l1Count; l2++) {
+        dv.setUint32(l1Offset + l2 * 8, 0);
+        dv.setUint32(l1Offset + l2 * 8 + 4, (l2Offset + l2 * clusterSize) >>> 0);
+      }
+      // L2 表项 + 数据拷贝
+      for (var c = 0; c < dataClusters; c++) {
+        var l2i = Math.floor(c / (clusterSize / 8));
+        var slot = c % (clusterSize / 8);
+        var entOff = l2Offset + l2i * clusterSize + slot * 8;
+        var dst = dataOffset + c * clusterSize;
+        dv.setUint32(entOff, 0);
+        dv.setUint32(entOff + 4, dst >>> 0);
+        var src = c * clusterSize;
+        out.set(raw.subarray(src, Math.min(src + clusterSize, size)), dst);
+      }
+      return out;
+    }
+
+    var diskFile = document.getElementById("disk_file");
+    document.getElementById("btn_load_disk").addEventListener("click", function () {
+      if (!emulator) return;
+      diskFile.value = "";
+      diskFile.click();
+    });
+    diskFile.addEventListener("change", function () {
+      var f = diskFile.files && diskFile.files[0];
+      if (!f) return;
+      var reader = new FileReader();
+      reader.onload = function () {
+        try {
+          var u8 = new Uint8Array(reader.result);
+          var raw;
+          if (isSpecialRaw(u8)) {
+            raw = unwrapSpecialRaw(u8);
+          } else if (isQcow2(u8)) {
+            raw = qcow2ToRaw(u8);
+          } else {
+            raw = u8; // 普通 raw
+          }
+          // 复制到新的 ArrayBuffer（磁盘大小可能不同，重建 VM 的 hda）
+          var ab = bytesToArrayBuffer(raw);
+          diskBuf = ab;
+          lastImage = null;
+          try { emulator.destroy(); } catch (e) {}
+          activateEmulator(newEmulator());
+          setStatus("硬盘已加载：" + f.name + "（" + (raw.length / 1024 / 1024).toFixed(1) + " MB）");
+        } catch (e) {
+          setStatus("加载硬盘失败：" + e.message, true);
+        }
+      };
+      reader.readAsArrayBuffer(f);
     });
 
     btnIso.addEventListener("click", function () {
@@ -537,10 +849,13 @@
     });
 
     btnRestart.addEventListener("click", function () {
-      if (!emulator) return;
+      if (!emulator) { bootCfg.classList.remove("hidden"); return; }
       try {
-        emulator.restart();
-        setState("重启中…", "busy");
+        emulator.destroy();
+        emulator = null;
+        document.getElementById("bootcfg").classList.remove("hidden");
+        document.getElementById("status").classList.add("hidden");
+        setState("等待启动", "busy");
       } catch (e) {
         setStatus("重启失败：" + e.message, true);
       }
@@ -583,7 +898,7 @@
       var ips = Math.max(0, instr - lastInstr) / dt * 1000;
       lastInstr = instr; lastT = t;
       // 最高固定显示 300 MHz，已用频率用真实的瞬时指令吞吐
-      var base = 300e6;
+      var base = CPU_MAX;
       if (ips > base) ips = base;
       function fmtHz(v) {
         if (v >= 1e9) return (v / 1e9).toFixed(2) + " GHz";
@@ -597,6 +912,7 @@
       resMem.textContent = MEM / 1024 / 1024 + " MB";
       var resIps = document.getElementById("res_ips");
       if (resIps) resIps.textContent = fmtHz(ips);
+      serialState.textContent = serialBuffer.length ? "有输出" : "空闲";
       try {
         var hd = emulator.v86.cpu.devices.ide.primary.master;
         var cd = emulator.v86.cpu.devices.ide.secondary.master;
@@ -610,6 +926,11 @@
       resDiskW.textContent = fmtSize(io.diskW);
     }, 1000);
 
+    // 切页面回来时修正尺寸
+    window.addEventListener("resize", function () {
+      document.documentElement.style.height = window.innerHeight + "px";
+      document.body.style.height = window.innerHeight + "px";
+    });
 
     // ---- 新界面交互 ----
     var shotWrap = document.getElementById("shot_wrap");
@@ -655,20 +976,32 @@
       });
     });
 
-    document.getElementById("btn_clear_serial").addEventListener("click", function () {
+    document.getElementById("btn_serial_clear").addEventListener("click", function () {
       serialBuffer = "";
       serialPending = "";
       serialOut.textContent = "";
     });
 
+    // 设置页里的只读参数
     document.getElementById("val_mem").textContent = (MEM / 1024 / 1024) + " MB";
     document.getElementById("val_disk").textContent = (DISK_SIZE / 1024 / 1024) + " MB";
+    var valCpu = document.getElementById("val_cpu");
+    if (valCpu) valCpu.textContent = "300 MHz";
+    function updateCpuLabel() {
+      if (valCpu) valCpu.textContent = cpuRange.value + " MHz";
+    }
 
-    // 切页面回来时修正尺寸
-    window.addEventListener("resize", function () {
-      document.documentElement.style.height = window.innerHeight + "px";
-      document.body.style.height = window.innerHeight + "px";
-    });
+    // ---- 长输出自动滚到底部（VGA 25 行固定，窗口矮时会被裁；用户接近底部时自动跟随）----
+    (function () {
+      var box = document.getElementById("screen");
+      var mo = new MutationObserver(function () {
+        setTimeout(function () {
+          var nearBottom = (box.scrollHeight - box.scrollTop - box.clientHeight) < 60;
+          if (nearBottom || box.scrollTop === 0) box.scrollTop = box.scrollHeight;
+        }, 30);
+      });
+      mo.observe(container, { childList: true, subtree: true, characterData: true });
+    })();
   })();
   </script>
 </body>

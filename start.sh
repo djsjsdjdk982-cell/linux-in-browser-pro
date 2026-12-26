@@ -1,6 +1,16 @@
 #!/bin/sh
-# 在本地启动一个静态 HTTP 服务，供浏览器运行 linux-in-browser-pro。
-# 使用 python3 -m http.server，默认端口 8080；若被占用，请改为其他空闲端口。
-# 启动后在浏览器打开：http://127.0.0.1:8080/index.html
-cd "$(dirname "$0")"
-exec python3 -m http.server 8080
+# 在本地启动静态服务 + 本地 WISP 网络中转（同一个端口，同一个进程）。
+# 浏览器打开 http://127.0.0.1:8080/index.html
+# 页面里的 network_relay_url 指向 ws://127.0.0.1:8080/ ，由本进程处理，不需要第三方中转。
+cd "$(dirname "$0")" || exit 1
+PORT="${PORT:-8080}"
+HOST="${HOST:-0.0.0.0}"
+
+if [ ! -x node_modules/.bin/wisp-js-server ]; then
+  echo "缺少依赖：请先在本目录执行  npm install  （需要 @mercuryworkshop/wisp-js）" >&2
+  exit 1
+fi
+
+# 允许访问宿主机本地服务（loopback/内网）：guest 里可以 curl http://127.0.0.1:8080/ 等
+exec node_modules/.bin/wisp-js-server -H "$HOST" -P "$PORT" -S . -L WARN \
+  -O '{"allow_loopback_ips":true,"allow_private_ips":true,"wisp_version":1}'
