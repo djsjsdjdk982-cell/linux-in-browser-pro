@@ -2,152 +2,423 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>在浏览器本地启动 Linux · v86</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0e14">
+<title>Linux in Browser · Pro</title>
 <style>
-  html, body { height: 100%; height: 100dvh; margin: 0; padding: 0; background: #000; color: #ddd;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; overflow: hidden; }
-  body { display: flex; flex-direction: column; }
-  #header { flex: 0 0 auto; padding: 6px 10px; font-size: 12px; line-height: 1.4; color: #9aa0a6;
-    background: #0b0b0b; border-bottom: 1px solid #1f1f1f; display: flex; align-items: center; gap: 8px; }
-  #header .name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #toolbar { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 6px; padding: 5px 8px; background: #0d0d0d;
-    border-bottom: 1px solid #1f1f1f; }
-  #toolbar button { font: inherit; font-size: 12px; padding: 4px 10px; border-radius: 4px; border: 1px solid #333;
-    background: #171717; color: #ddd; cursor: pointer; }
-  #toolbar button:hover { background: #242424; }
-  #toolbar button:disabled { opacity: .4; cursor: default; }
-  #toolbar button.danger { border-color: #6b2e2e; color: #ff9d9d; }
-  #screen { flex: 1 1 0; position: relative; min-height: 0; background: #000; overflow: auto; outline: none; }
-  #screen_container { position: relative; background: #000; padding: 6px 8px; box-sizing: border-box; }
-  /* v86 会把文本层 div 直接 append 到 #screen_container（不带 class）；
-     用 :not(.phone_keyboard) 匹配容器里的 div 层，再统一行高 */
-  #screen_container > div { white-space: pre; font: 14px/16px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-    color: #ccc; text-align: left; }
-  #screen_container > div > div { white-space: pre; height: 16px; line-height: 16px; overflow: hidden; }
-  .phone_keyboard { position: absolute; opacity: 0; width: 1px; height: 1px; border: 0; padding: 0; margin: 0;
-    overflow: hidden; resize: none; background: transparent; color: transparent; pointer-events: none; outline: none; }
-  #status { position: absolute; left: 0; right: 0; top: 40%; text-align: center; font-size: 13px; color: #9aa0a6;
-    pointer-events: none; text-shadow: 0 0 4px #000; }
-  #status.error { color: #ff6b6b; }
-  #status.hidden { display: none; }
-  /* 串口窗口 */
-  #serial_wrap { flex: 0 0 112px; height: 112px; max-height: 112px; overflow: hidden; box-sizing: border-box; display: flex; flex-direction: column; border-top: 1px solid #1f1f1f; background: #050505; }
-  #serial_wrap .bar { flex: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 2px 8px; font-size: 11px;
-    color: #8a8f99; background: #0d0d0d; border-bottom: 1px solid #1a1a1a; }
-  #serial_wrap .bar .sp { flex: 1 1 auto; }
-  #serial_wrap .bar button { font: inherit; font-size: 11px; padding: 1px 7px; border-radius: 3px; border: 1px solid #333;
-    background: #171717; color: #bbb; cursor: pointer; }
-  #serial_out { flex: 1 1 auto; min-height: 0; margin: 0; padding: 3px 8px; overflow: auto; white-space: pre-wrap; word-break: break-all;
-    font: 12px/14px ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace; color: #b8e0b8; background: #050505; }
-  #serial_in { flex: 0 0 auto; margin: 0 8px 4px; padding: 3px 6px; border: 1px solid #2a2a2a; border-radius: 3px;
-    background: #0e0e0e; color: #ddd; font: 12px/15px ui-monospace, monospace; outline: none; }
-  /* 资源窗口 */
-  #resbar { flex: 0 0 auto; display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 5px 10px;
-    font-size: 12px; color: #b9bec7; background: #0b0b0b; border-top: 1px solid #1f1f1f; }
-  #resbar span b { color: #fff; font-weight: 600; }
-  #resbar .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #3c6; margin-right: 4px; }
-  #resbar .dot.off { background: #555; }
-
-  /* 启动前设置层：CPU 频率滑条 */
-  #bootcfg { position: absolute; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
-    background: rgba(0,0,0,.82); }
-  #bootcfg .panel { background: #111; border: 1px solid #2a2a2a; border-radius: 8px; padding: 18px 22px; min-width: 260px;
-    max-width: 90vw; color: #ddd; font-size: 13px; }
-  #bootcfg h2 { margin: 0 0 10px; font-size: 14px; color: #fff; font-weight: 600; }
-  #bootcfg .row { display: flex; align-items: center; gap: 10px; margin: 10px 0; }
-  #bootcfg input[type=range] { flex: 1 1 auto; accent-color: #3c9; }
-  #bootcfg .val { min-width: 64px; text-align: right; color: #7ec; font-variant-numeric: tabular-nums; }
-  #bootcfg .hint { color: #8a8f99; font-size: 11px; margin-top: 6px; }
-  #bootcfg .chk { display:flex; align-items:center; gap:6px; margin-top:8px; font-size:13px; }
-  #bootcfg .row input[type=file] { flex: 1 1 auto; min-width: 0; font-size: 12px; }
-  #toolbar input[type=range] { flex: 0 0 auto; width: 92px; accent-color: #3c9; margin-left: 4px; }
-  #toolbar .sep { color: #444; margin: 0 5px; font-size: 11px; }
-  #bootcfg .go { display: block; width: 100%; margin-top: 14px; padding: 9px 0; font: inherit; font-size: 14px;
-    border-radius: 6px; border: 1px solid #2e6; background: #17432a; color: #dffbe9; cursor: pointer; }
-  #bootcfg .go:hover { background: #1d5a37; }
-  /* 横屏（手机横过来时高度很小）：改成左右分栏，终端占左侧大部分，串口/资源在右侧 */
-  @media (orientation: landscape) and (max-height: 620px) {
-    body { flex-direction: row; flex-wrap: wrap; align-content: stretch; }
-    #header, #toolbar { flex-basis: 100%; }
-    #header { padding: 3px 8px; font-size: 11px; }
-    #toolbar { padding: 3px 6px; gap: 4px; }
-    #toolbar button { font-size: 11px; padding: 2px 7px; }
-    #screen { flex: 1 1 55%; order: 1; min-width: 0; }
-    #serial_wrap { flex: 1 1 45%; order: 2; min-width: 0; min-height: 0; max-height: none; height: auto; overflow: hidden; flex-direction: column; border-top: 0; border-left: 1px solid #1f1f1f; }
-    #serial_wrap .bar { padding: 1px 6px; font-size: 10px; }
-    #serial_out { font-size: 10px; line-height: 12px; padding: 2px 6px; min-height: 0; }
-    #serial_in { margin: 0 6px 3px; padding: 2px 5px; font-size: 11px; }
-    #resbar { flex-basis: 100%; order: 3; padding: 3px 8px; gap: 2px 10px; font-size: 11px; }
+  /* ============ 设计变量 ============ */
+  :root {
+    --bg: #07090d;
+    --panel: rgba(18, 22, 30, 0.86);
+    --panel-solid: #10141b;
+    --line: rgba(255, 255, 255, 0.07);
+    --line-2: rgba(255, 255, 255, 0.13);
+    --text: #e7ecf3;
+    --muted: #8693a7;
+    --dim: #5a6577;
+    --accent: #6ee7ff;
+    --accent-2: #8b7bff;
+    --accent-3: #34d399;
+    --warn: #f5c56b;
+    --danger: #ff6b6b;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+    --radius: 14px;
   }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; height: 100dvh; margin: 0; padding: 0; }
+  body {
+    background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px;
+    overflow: hidden; display: flex; flex-direction: column; -webkit-tap-highlight-color: transparent;
+  }
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(60rem 40rem at 85% -10%, rgba(110, 231, 255, 0.08), transparent 65%),
+      radial-gradient(50rem 40rem at -10% 110%, rgba(139, 123, 255, 0.09), transparent 60%),
+      linear-gradient(180deg, #0a0c11, #06070a 60%);
+  }
+  button, input, select, textarea { font-family: inherit; }
+
+  /* ============ 顶部栏 ============ */
+  header.top { position: relative; display: flex; align-items: center; gap: 10px; padding: 10px 14px; flex: 0 0 auto; }
+  .brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1 1 auto; }
+  .brand .logo {
+    width: 32px; height: 32px; border-radius: 10px; flex: 0 0 auto; display: grid; place-items: center;
+    background: linear-gradient(135deg, rgba(110, 231, 255, 0.18), rgba(139, 123, 255, 0.18));
+    border: 1px solid var(--line-2); color: var(--accent);
+    font-family: var(--mono); font-weight: 700; font-size: 12px;
+  }
+  .brand .title-wrap { min-width: 0; line-height: 1.25; }
+  .brand .title { font-weight: 700; font-size: 15px; letter-spacing: 0.2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .brand .sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .badge {
+    flex: 0 0 auto; font-family: var(--mono); font-size: 10px; letter-spacing: 0.6px; text-transform: uppercase;
+    padding: 2px 7px; border-radius: 999px; color: var(--accent);
+    background: rgba(110, 231, 255, 0.08); border: 1px solid rgba(110, 231, 255, 0.28);
+  }
+  .pill {
+    flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 11px; border-radius: 999px; font-size: 12px; color: var(--text);
+    background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(8px);
+  }
+  .pill .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent-3); box-shadow: 0 0 10px var(--accent-3); transition: background .2s, box-shadow .2s; }
+  .pill .dot.off { background: var(--dim); box-shadow: none; }
+  .pill .dot.busy { background: var(--warn); box-shadow: 0 0 10px var(--warn); animation: pulse 1.1s ease-in-out infinite; }
+  @keyframes pulse { 50% { opacity: .35; } }
+
+  /* ============ 工作区 ============ */
+  .stage { position: relative; z-index: 1; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; padding: 0 12px 10px; gap: 10px; }
+
+  .screen-card {
+    position: relative; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column;
+    border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line);
+    background: #050608; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+  }
+  .card-head {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+    background: rgba(14, 17, 22, 0.92); border-bottom: 1px solid var(--line);
+    font-family: var(--mono); font-size: 11px; color: var(--muted);
+  }
+  .card-head .grow { flex: 1 1 auto; }
+  .card-head .tag { display: inline-flex; align-items: center; gap: 6px; }
+  .card-head .tag .led { width: 6px; height: 6px; border-radius: 50%; background: var(--accent-3); box-shadow: 0 0 8px var(--accent-3); }
+  #screen:fullscreen { background: #000; padding: 6px; }
+  #screen:fullscreen #screen_container { padding: 6px 8px; }
+
+  /* 终端：v86 文本层直接 append div 到 #screen_container 里 */
+  #screen { position: relative; flex: 1 1 auto; min-height: 0; overflow: auto; background: #000; outline: none; padding: 4px 6px; }
+  #screen_container { position: relative; background: #000; box-sizing: border-box; min-height: 100%; }
+  #screen_container > div { white-space: pre; font: 14px/16px var(--mono); color: #d6d6d6; text-align: left; }
+  #screen_container > div > div { white-space: pre; height: 16px; line-height: 16px; overflow: hidden; }
+  .phone_keyboard {
+    position: absolute; opacity: 0; width: 1px; height: 1px; border: 0; padding: 0; margin: 0;
+    overflow: hidden; resize: none; background: transparent; color: transparent; pointer-events: none; outline: none;
+  }
+  #status {
+    position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%);
+    z-index: 4; pointer-events: none; display: flex; flex-direction: column; align-items: center; gap: 12px;
+    max-width: 86%; color: var(--text); font-size: 13px; text-align: center;
+    background: rgba(10, 12, 16, 0.62); padding: 14px 20px; border-radius: 16px;
+    border: 1px solid var(--line); backdrop-filter: blur(6px); white-space: pre-line; text-shadow: 0 0 4px #000;
+  }
+  #status .spinner {
+    width: 22px; height: 22px; border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.15); border-top-color: var(--accent);
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  #status.error .spinner { display: none; }
+  #status.error { color: #ffd0d0; border-color: rgba(255, 107, 107, 0.35); }
+  #status.hidden { display: none; }
+
+  /* ============ 指标卡 ============ */
+  .meters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .meter {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+    padding: 8px 10px; min-width: 0; display: flex; flex-direction: column; gap: 4px;
+  }
+  .meter .k { font-size: 10px; color: var(--muted); letter-spacing: .4px; }
+  .meter .v { font-family: var(--mono); font-size: 13px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meter .bar { height: 3px; border-radius: 2px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+  .meter .bar i { display: block; height: 100%; width: 0%; border-radius: 2px; background: linear-gradient(90deg, var(--accent-2), var(--accent)); transition: width .4s ease; }
+
+  /* ============ 底部面板 ============ */
+  .detail { flex: 0 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+  .detail.collapsed .detail-body { display: none; }
+  .detail-body { border-top: 1px solid var(--line); }
+  .tabs { display: flex; gap: 4px; padding: 4px; flex-wrap: wrap; }
+  .tab { flex: 1 1 auto; text-align: center; padding: 7px 6px; border-radius: 9px; cursor: pointer; color: var(--muted); font-size: 12px; border: 1px solid transparent; white-space: nowrap; }
+  .tab.active { color: var(--text); background: rgba(110, 231, 255, 0.09); border-color: rgba(110, 231, 255, 0.25); }
+  .panel { display: none; padding: 8px 10px 10px; }
+  .panel.active { display: block; }
+
+  #serial_out {
+    margin: 0; padding: 8px 10px; height: 130px; min-height: 0; overflow: auto; white-space: pre-wrap; word-break: break-all;
+    font: 12px/16px var(--mono); color: #b9e6b9; background: #060806; border: 1px solid var(--line); border-radius: 10px;
+  }
+  .serial-row { display: flex; gap: 6px; margin-top: 8px; }
+  #serial_in {
+    flex: 1 1 auto; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line-2);
+    background: #0a0d12; color: var(--text); font: 12px/16px var(--mono); outline: none;
+  }
+  #serial_in:focus { border-color: rgba(110, 231, 255, 0.5); }
+  .serial-state { font-size: 11px; color: var(--muted); margin-left: auto; }
+  .chk-inline { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: pointer; }
+  .chk-inline input { accent-color: var(--accent); width: 15px; height: 15px; }
+  .kv { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; }
+  .kv .row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; font-size: 12px; }
+  .kv .row .kk { color: var(--muted); white-space: nowrap; }
+  .kv .row .vv { font-family: var(--mono); color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .settings { display: flex; flex-direction: column; gap: 8px; }
+  .settings .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--muted); }
+  .settings .row .val { font-family: var(--mono); color: var(--text); }
+  .note { font-size: 11px; color: var(--dim); line-height: 1.5; }
+  .serial-hint { font-size: 11px; color: var(--dim); margin-top: 6px; }
+  .field-row { display: flex; gap: 6px; align-items: center; }
+  #inject_text {
+    flex: 1 1 auto; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line-2);
+    background: #0a0d12; color: var(--text); font: 12px/16px var(--mono); outline: none;
+  }
+  #inject_text:focus { border-color: rgba(110, 231, 255, 0.5); }
+
+  /* ============ 按钮 ============ */
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+    padding: 9px 12px; border-radius: 11px; border: 1px solid var(--line-2);
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.055), rgba(255, 255, 255, 0.02));
+    color: var(--text); font-size: 13px; cursor: pointer; user-select: none; -webkit-user-select: none;
+    transition: transform .12s ease, border-color .15s ease, background .15s ease, color .15s ease;
+    white-space: nowrap;
+  }
+  .btn:hover { border-color: rgba(110, 231, 255, 0.35); background: rgba(110, 231, 255, 0.075); }
+  .btn:active { transform: scale(0.97); }
+  .btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .btn .ico { font-size: 15px; line-height: 1; }
+  .btn.ghost { background: transparent; }
+  .btn.danger { color: #ffb3b3; border-color: rgba(255, 107, 107, 0.35); }
+  .btn.danger:hover { background: rgba(255, 107, 107, 0.1); }
+  .btn.small { padding: 6px 9px; font-size: 12px; border-radius: 9px; }
+  .btn.primary { border-color: rgba(110, 231, 255, 0.45); background: linear-gradient(180deg, rgba(110, 231, 255, 0.22), rgba(110, 231, 255, 0.08)); color: #e8fdff; font-weight: 600; }
+  .btn[disabled] { opacity: .4; pointer-events: none; }
+
+  /* ============ 工具栏 ============ */
+  .toolbar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .toolbar .sep { width: 1px; height: 22px; background: var(--line-2); margin: 0 2px; flex: 0 0 auto; }
+  .toolbar input[type=range] {
+    flex: 0 0 auto; width: 86px; accent-color: var(--accent); height: 22px; margin: 0 2px;
+  }
+  .toolbar .scale-val { font-family: var(--mono); font-size: 11px; color: var(--muted); flex: 0 0 auto; width: 38px; text-align: center; }
+  .toolbar-split { display: flex; flex-direction: column; gap: 6px; }
+
+  /* ============ 横屏（手机横过来时高度很小） ============ */
+  @media (orientation: landscape) and (max-height: 620px) {
+    header.top { padding: 4px 10px; }
+    .brand .logo { width: 26px; height: 26px; font-size: 10px; border-radius: 8px; }
+    .brand .title { font-size: 13px; }
+    .brand .sub { display: none; }
+    .pill { padding: 3px 9px; font-size: 11px; }
+    .stage { display: grid; grid-template-columns: 1fr 1fr; grid-template-rows: minmax(0, 1fr) auto;
+      gap: 6px; padding: 0 8px 6px; }
+    .screen-card { grid-column: 1; grid-row: 1; min-width: 0; min-height: 0; }
+    .detail { grid-column: 2; grid-row: 1; min-width: 0; min-height: 0; overflow: auto; }
+    .toolbar-split { grid-column: 1 / -1; grid-row: 2; }
+    .toolbar { flex-wrap: nowrap; overflow-x: auto; }
+    .toolbar .btn { flex: 0 0 auto; padding: 5px 8px; font-size: 11px; border-radius: 8px; }
+    .meter, .meters { display: none !important; }
+    .card-head { padding: 4px 8px; }
+    .tabs { padding: 3px; }
+    .tab { padding: 5px 4px; }
+    .panel { padding: 6px 8px 8px; }
+    #serial_out { height: 84px; }
+    .serial-hint { display: none; }
+    .serial-row { margin-top: 6px; }
+    .serial-row .btn { flex: 0 0 auto; padding: 6px 8px; }
+    .settings .note { display: none; }
+  }
+
+  @media (max-width: 560px) {
+    .meters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .brand .sub { display: none; }
+  }
+
+  /* ============ 启动前设置层 ============ */
+  .bootcfg {
+    position: fixed; inset: 0; z-index: 60; display: flex; align-items: center; justify-content: center;
+    background: rgba(4, 6, 9, 0.8); backdrop-filter: blur(7px); padding: 18px; overflow: auto;
+  }
+  .bootcfg.hidden { display: none; }
+  .bootcfg .panel {
+    display: block; flex: 0 0 auto;
+    width: 420px; max-width: 94vw; background: #11151c; border: 1px solid var(--line-2);
+    border-radius: 18px; padding: 20px 22px; color: var(--text); font-size: 13px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  }
+  .bootcfg h2 { margin: 0 0 4px; font-size: 16px; color: #fff; font-weight: 700; letter-spacing: .3px; }
+  .bootcfg .sub2 { margin: 0 0 14px; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+  .bootcfg .row { display: flex; align-items: center; gap: 12px; margin: 13px 0; }
+  .bootcfg .row > span { flex: 0 0 62px; font-size: 12px; color: var(--muted); }
+  .bootcfg input[type=range] { flex: 1 1 auto; accent-color: var(--accent); height: 22px; }
+  .bootcfg .val { min-width: 68px; text-align: right; color: var(--accent); font-family: var(--mono); font-size: 13px; font-variant-numeric: tabular-nums; }
+  .bootcfg .row input[type=file] { flex: 1 1 auto; min-width: 0; font-size: 12px; color: var(--text); }
+  .bootcfg .row input[type=text] {
+    flex: 1 1 auto; min-width: 0; padding: 7px 9px; border-radius: 9px; border: 1px solid var(--line-2);
+    background: #0a0d12; color: var(--text); font: 12px/16px var(--mono); outline: none;
+  }
+  .bootcfg .row input[type=text]:focus { border-color: rgba(110, 231, 255, 0.5); }
+  .bootcfg .row button { flex: 0 0 auto; padding: 6px 9px; font-size: 12px; border-radius: 9px; }
+  .bootcfg .chk { display: flex; align-items: center; gap: 7px; margin-top: 8px; font-size: 12.5px; color: var(--text); cursor: pointer; }
+  .bootcfg .chk input { accent-color: var(--accent); width: 16px; height: 16px; }
+  .bootcfg .hint { color: var(--dim); font-size: 11px; margin-top: 6px; line-height: 1.55; }
+  .bootcfg .hint code { font-family: var(--mono); font-size: 10.5px; color: var(--muted); }
+  .bootcfg .go {
+    display: block; width: 100%; margin-top: 16px; padding: 11px 0; font: inherit; font-size: 14px; font-weight: 600;
+    border-radius: 12px; border: 1px solid rgba(110, 231, 255, 0.45);
+    background: linear-gradient(180deg, rgba(110, 231, 255, 0.22), rgba(110, 231, 255, 0.08));
+    color: #e8fdff; cursor: pointer; letter-spacing: .5px;
+  }
+  .bootcfg .go:hover { background: rgba(110, 231, 255, 0.18); }
+  .bootcfg .go:active { transform: scale(0.985); }
+  .bootcfg .go:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+  /* ============ 对话框 ============ */
+  .dlg-wrap { position: fixed; inset: 0; z-index: 70; display: none; align-items: center; justify-content: center; background: rgba(4, 6, 9, 0.75); padding: 20px; }
+  .dlg-wrap.open { display: flex; }
+  .dlg {
+    display: block; flex: 0 0 auto;
+    width: 320px; max-width: 92vw; background: #11151c; border: 1px solid var(--line-2);
+    border-radius: 16px; padding: 18px 18px 14px; color: var(--text); font-size: 13px;
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.6);
+  }
+  .dlg h3 { margin: 0 0 14px; font-size: 14px; font-weight: 600; }
+  .dlg .acts { display: flex; flex-direction: column; gap: 8px; }
+  .dlg .acts .btn { width: 100%; padding: 10px 12px; flex-direction: column; align-items: flex-start; gap: 2px; }
+  .dlg .acts .btn .sub { display: block; font-size: 11px; color: var(--muted); font-weight: 400; white-space: normal; }
+
+  /* ============ 截图浮层 ============ */
+  .shot-wrap { position: fixed; inset: 0; z-index: 80; display: none; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.8); padding: 20px; }
+  .shot-wrap.open { display: flex; }
+  .shot-wrap .inner { max-width: 92vw; max-height: 88vh; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+  .shot-wrap img { max-width: 100%; max-height: calc(88vh - 52px); border-radius: 10px; border: 1px solid var(--line-2); background: #000; }
+  .shot-wrap .acts { display: flex; gap: 8px; }
 </style>
 </head>
 <body>
-  <div id="header">
-    <span class="name">在浏览器本地启动 Linux · Alpine 3.25 · v86</span>
-    <span id="hostname" style="color:#6b7280">启动中…</span>
-  </div>
-
-  <div id="toolbar">
-    <button id="btn_restart" title="重启虚拟机">⟳ 重启</button>
-    <button id="btn_shutdown" class="danger" title="关掉虚拟机">⏻ 关机</button>
-    <button id="btn_download_disk" title="把虚拟硬盘导出（可选择 raw 或 qcow2）">⬇ 下载硬盘</button>
-    <button id="btn_load_disk" title="从本地文件加载硬盘（支持专有 raw / qcow2）">⬆ 加载硬盘</button>
-    <button id="btn_download_iso" title="下载正在使用的 Alpine ISO">⬇ 下载 ISO</button>
-    <input id="disk_file" type="file" accept=".img,.raw,.qcow2,.bin" style="display:none">
-    <button id="btn_serial_clear" title="清空串口输出">清除串口</button>
-    <button id="btn_pause" title="暂停/继续虚拟机">⏸ 暂停</button>
-    <button id="btn_fullscreen" title="全屏显示">⛶ 全屏</button>
-    <input id="vga_scale" type="range" min="50" max="200" step="10" value="100" title="VGA 缩放">
-    <span class="sep" id="scale_val">100%</span>
-    <button id="btn_cad" title="向虚拟机发送 Ctrl+Alt+Del">Ctrl+Alt+Del</button>
-    <button id="btn_save_serial" title="把串口输出保存为文件">保存串口</button>
-    <button id="btn_save_disk_local" title="把虚拟硬盘保存到浏览器本地存储">保存硬盘到本地</button>
-    <button id="btn_load_local_disk" title="从浏览器本地存储恢复虚拟硬盘">恢复本地硬盘</button>
-    <input id="inject_text" placeholder="发送文本到虚拟机" title="向虚拟机内核键盘输入文本">
-    <label class="chk" style="display:inline-flex;gap:4px;font-size:12px;margin:0 4px"><input type="checkbox" id="inject_enter" checked> 回车</label>
-    <button id="btn_inject" title="发送上述文本到虚拟机">发送</button>
-    <button id="btn_inject_ctrlc" title="向虚拟机发送 Ctrl+C">Ctrl+C</button>
-  </div>
-
-  <div id="screen">
-    <div id="screen_container">
-      <textarea class="phone_keyboard" aria-label="linux console input"
-                autocorrect="off" autocapitalize="none" autocomplete="off" spellcheck="false"
-                inputmode="text" enterkeyhint="send" tabindex="0"></textarea>
+  <header class="top">
+    <div class="brand">
+      <div class="logo">v86</div>
+      <div class="title-wrap">
+        <div class="title">Linux in Browser <span class="badge">Pro</span></div>
+        <div class="sub">Alpine 3.25 · x86 · WebAssembly</div>
+      </div>
     </div>
-    <div id="status">正在加载模拟器…</div>
-  </div>
+    <div class="pill"><span class="dot busy" id="dot"></span><span id="res_state">等待启动</span></div>
+  </header>
 
-  <!-- 串口窗口（ttyS0） -->
-  <div id="serial_wrap">
-    <div class="bar">
-      <span>串口 ttyS0</span>
-      <span class="sp"></span>
-      <span id="serial_state" style="color:#6b7280">空闲</span>
+  <main class="stage">
+    <section class="screen-card" id="screen_card">
+      <div class="card-head">
+        <span class="tag"><span class="led"></span>VGA 终端</span>
+        <span class="grow"></span>
+        <span>640 × 480</span>
+        <button class="btn small ghost" id="btn_fullscreen" title="全屏显示">⛶ 全屏</button>
+      </div>
+      <div id="screen">
+        <div id="screen_container">
+          <textarea class="phone_keyboard" aria-label="linux console input"
+                    autocorrect="off" autocapitalize="none" autocomplete="off" spellcheck="false"
+                    inputmode="text" enterkeyhint="send" tabindex="0"></textarea>
+        </div>
+        <div id="status"><div class="spinner"></div><div id="status_text">正在加载模拟器…</div></div>
+      </div>
+    </section>
+
+    <div class="meters">
+      <div class="meter"><div class="k">CPU 频率</div><div class="v" id="res_cpu">—</div><div class="bar"><i id="bar_cpu"></i></div></div>
+      <div class="meter"><div class="k">内存</div><div class="v" id="res_mem">—</div><div class="bar"><i style="width:100%"></i></div></div>
+      <div class="meter"><div class="k">硬盘</div><div class="v" id="res_disk">—</div><div class="bar"><i style="width:100%"></i></div></div>
+      <div class="meter"><div class="k">光驱</div><div class="v" id="res_cd">—</div><div class="bar"><i style="width:100%"></i></div></div>
     </div>
-    <pre id="serial_out"></pre>
-    <input id="serial_in" type="text" placeholder="向串口发送一行 (Enter)" spellcheck="false"
-           autocapitalize="none" autocorrect="off" autocomplete="off" />
-  </div>
 
-  <!-- 资源窗口 -->
-  <div id="resbar">
-    <span><span id="dot" class="dot"></span>状态 <b id="res_state">—</b></span>
-    <span>CPU <b id="res_cpu">—</b></span>
-    <span>内存 <b id="res_mem">—</b></span>
-    <span>硬盘 <b id="res_disk">—</b></span>
-    <span>光驱 <b id="res_cd">—</b></span>
-    <span>光驱读 <b id="res_cd_r">—</b>/写 <b id="res_cd_w">—</b></span>
-    <span>硬盘读 <b id="res_disk_r">—</b>/写 <b id="res_disk_w">—</b></span>
-    <span>串口 <b id="res_serial">—</b></span>
-    <span>DNS <b id="res_dns">—</b></span>
-  </div>
+    <div class="toolbar-split">
+      <div class="toolbar">
+        <button class="btn" id="btn_restart" title="重启虚拟机"><span class="ico">⟳</span>重启</button>
+        <button class="btn danger" id="btn_shutdown" title="关机并导出硬盘"><span class="ico">⏻</span>关机</button>
+        <button class="btn" id="btn_pause" title="暂停/继续虚拟机"><span class="ico">⏸</span>暂停</button>
+        <button class="btn" id="btn_download_disk" title="把虚拟硬盘导出（raw 或 qcow2）"><span class="ico">💾</span>下载硬盘</button>
+        <button class="btn" id="btn_load_disk" title="从本地文件加载硬盘（raw / 专有 raw / qcow2）"><span class="ico">📂</span>加载硬盘</button>
+        <button class="btn" id="btn_download_iso" title="下载 Alpine ISO"><span class="ico">💿</span>下载 ISO</button>
+        <button class="btn" id="btn_screenshot" title="截取当前屏幕"><span class="ico">📸</span>截图</button>
+        <button class="btn" id="btn_serial_clear" title="清空串口输出">清除串口</button>
+        <span class="sep"></span>
+        <span class="ico" style="color:var(--muted);font-size:14px">🔍</span>
+        <input id="vga_scale" type="range" min="50" max="200" step="10" value="100" title="VGA 缩放">
+        <span class="scale-val" id="scale_val">100%</span>
+        <span class="sep"></span>
+        <button class="btn small" id="btn_cad" title="向虚拟机发送 Ctrl+Alt+Del">Ctrl+Alt+Del</button>
+      </div>
+      <input id="disk_file" type="file" accept=".img,.raw,.qcow2,.bin" style="display:none">
+    </div>
 
-  <!-- 启动前设置：先确认 CPU 频率（200-500 MHz），再启动 -->
-  <div id="bootcfg">
+    <section class="detail" id="detail">
+      <div class="card-head" id="detail_head">
+        <span>监控台</span>
+        <span class="grow"></span>
+        <span class="serial-state" id="serial_state">空闲</span>
+      </div>
+      <div class="detail-body" id="detail_body">
+        <div class="tabs" id="tabs">
+          <div class="tab active" data-tab="serial">串口 ttyS0</div>
+          <div class="tab" data-tab="input">输入</div>
+          <div class="tab" data-tab="storage">存储</div>
+          <div class="tab" data-tab="res">资源</div>
+          <div class="tab" data-tab="settings">设置</div>
+        </div>
+
+        <div class="panel active" id="panel_serial">
+          <pre id="serial_out"></pre>
+          <div class="serial-row">
+            <input id="serial_in" type="text" placeholder="向串口发送一行（Enter）" spellcheck="false"
+                   autocapitalize="none" autocorrect="off" autocomplete="off" />
+            <button class="btn small" id="btn_serial_send">发送</button>
+            <button class="btn small" id="btn_save_serial" title="把串口输出保存为文件">保存</button>
+          </div>
+          <div class="serial-hint">进入系统后可在串口运行命令，或用 serial0 登录。</div>
+        </div>
+
+        <div class="panel" id="panel_input">
+          <div class="field-row">
+            <input id="inject_text" type="text" placeholder="发送文本到虚拟机（键盘注入）" spellcheck="false"
+                   autocapitalize="none" autocorrect="off" autocomplete="off" />
+            <button class="btn small" id="btn_inject">发送</button>
+          </div>
+          <div class="serial-row" style="flex-wrap:wrap;align-items:center">
+            <label class="chk-inline"><input type="checkbox" id="inject_enter" checked> 发送后回车</label>
+            <button class="btn small" id="btn_inject_ctrlc" title="向虚拟机发送 Ctrl+C">Ctrl+C</button>
+          </div>
+          <div class="serial-hint">文本会按键盘输入逐字送入虚拟机，适合粘贴命令或登录信息。</div>
+        </div>
+
+        <div class="panel" id="panel_storage">
+          <div class="serial-row" style="margin-top:0;flex-wrap:wrap">
+            <button class="btn small" id="btn_save_disk_local" title="把虚拟硬盘保存到浏览器本地存储">保存硬盘到本地</button>
+            <button class="btn small" id="btn_load_local_disk" title="从浏览器本地存储恢复虚拟硬盘">恢复本地硬盘</button>
+          </div>
+          <div class="serial-hint">浏览器本地存储（IndexedDB）最多保存一块硬盘；恢复后点「重启」或「开始启动」生效。</div>
+        </div>
+
+        <div class="panel" id="panel_res">
+          <div class="kv">
+            <div class="row"><span class="kk">CPU 指令</span><span class="vv" id="res_ips">—</span></div>
+            <div class="row"><span class="kk">串口</span><span class="vv" id="res_serial">—</span></div>
+            <div class="row"><span class="kk">光驱读 / 写</span><span class="vv"><span id="res_cd_r">—</span> / <span id="res_cd_w">—</span></span></div>
+            <div class="row"><span class="kk">硬盘读 / 写</span><span class="vv"><span id="res_disk_r">—</span> / <span id="res_disk_w">—</span></span></div>
+            <div class="row"><span class="kk">DNS</span><span class="vv" id="res_dns">—</span></div>
+          </div>
+        </div>
+
+        <div class="panel" id="panel_settings">
+          <div class="settings">
+            <div class="row"><label>CPU 频率上限</label><span class="val" id="val_cpu">2000 MHz</span></div>
+            <div class="row"><label>内存</label><span class="val" id="val_mem">1024 MB</span></div>
+            <div class="row"><label>虚拟硬盘</label><span class="val" id="val_disk">256 MB</span></div>
+            <div class="row"><label>网络</label><span class="val" id="val_net">—</span></div>
+            <div class="row"><label>VGA 缩放</label><span class="val" id="val_scale">100%</span></div>
+            <div class="serial-row" style="margin-top:4px">
+              <button class="btn small" id="btn_boot_reset" title="回到启动前设置">重新设置启动</button>
+            </div>
+            <div class="note">点「重启」或「重新设置启动」可回到启动前设置；内存等参数请编辑页面源码顶部的配置区。</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- 启动前设置 -->
+  <div class="bootcfg" id="bootcfg">
     <div class="panel">
       <h2>启动前设置</h2>
+      <p class="sub2">Alpine Linux 3.25 · x86 · WebAssembly。确认配置后开始启动虚拟机。</p>
       <div class="row">
         <span>CPU 频率</span>
         <input id="cpu_range" type="range" min="200" max="2000" step="1" value="2000">
@@ -157,18 +428,42 @@
         <span>虚拟硬盘</span>
         <input id="boot_disk_file" type="file" accept=".img,.raw,.qcow2,.bin">
       </div>
-      <div class="hint">可以先选一个硬盘文件（支持专有 raw / qcow2 / 普通 raw）；不选则用空白 256MB 盘。勾选下面后将从该硬盘启动。</div>
-      <div class="hint" id="boot_disk_info" style="color:#dffbe9"></div>
+      <div class="hint" id="boot_disk_info" style="color:#b8f5d0"></div>
       <label class="chk"><input type="checkbox" id="boot_from_disk"> 从硬盘启动（不加载 ISO 根系统）</label>
       <div class="row">
         <span>网络中继</span>
-        <input id="network_relay" type="text" placeholder="wisp://host:port/ 或 wisps://...（留空=浏览器内联，不需外部服务器）" title="留空则启用浏览器内联网络（BroadcastChannel，同域标签页间互联）；填 wisp:// 或 wisps:// 中继可上网">
-        <button type="button" id="btn_open_hub" title="另外开一个标签页打开内联网络节点">打开内联网络节点</button>
+        <input id="network_relay" type="text" placeholder="wisp://… 或 wisps://…（留空=浏览器内联）">
+        <button type="button" class="btn small" id="btn_open_hub" title="另外开一个标签页打开内联网络节点">打开节点</button>
       </div>
-      <div class="hint">留空=浏览器内联网络，会自动在页内嵌入 <code>linux-in-browser-hub</code> 节点（DHCP/ARP/DNS，以及经 fetch 的 HTTP 外网代理，无需另开标签页）；填 <code>wisps://</code> 中继（如 wisps://wisp.freewisp.org/）可支持完整 HTTPS/TCP 联网。</div>
+      <div class="hint">留空 = 浏览器内联网络，会自动在页内嵌入 <code>linux-in-browser-hub</code> 节点
+        （DHCP/ARP/DNS 及经 fetch 的 HTTP 外网代理，无需另开标签页）；
+        填 <code>wisps://</code> 中继（如 wisps://wisp.freewisp.org/）可支持完整 HTTPS/TCP 联网。</div>
       <button class="go" id="boot_go">开始启动</button>
     </div>
   </div>
+
+  <!-- 下载硬盘格式 -->
+  <div class="dlg-wrap" id="dlg_disk">
+    <div class="dlg">
+      <h3>下载硬盘格式</h3>
+      <div class="acts">
+        <button class="btn" id="dlg_disk_raw">raw（专有格式）<span class="sub">带 16 字节文件头，可被本页直接加载</span></button>
+        <button class="btn" id="dlg_disk_qcow2">qcow2<span class="sub">标准 QEMU 格式，便于外部工具读取</span></button>
+        <button class="btn ghost" id="dlg_disk_cancel">取消</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="shot-wrap" id="shot_wrap">
+    <div class="inner">
+      <img id="shot_img" alt="screenshot" />
+      <div class="acts">
+        <button class="btn small" id="btn_shot_save">保存 PNG</button>
+        <button class="btn small ghost" id="btn_shot_close">关闭</button>
+      </div>
+    </div>
+  </div>
+
   <!-- 只加载本地文件 -->
   <script src="build/libv86.js?v=dns1"></script>
   <script>
@@ -179,18 +474,29 @@
     var ISO_SIZE = 53477376;                // alpine-virt-3.25.1-x86.iso
     var MEM = 1024 * 1024 * 1024;   // 1024 MB
     var HOSTNAME = "alpine";
-    var CPU_MAX = 2000e6;           // 启动前滑条设定（200-2000 MHz）
+    var CPU_MAX = 2000e6;          // 启动前滑条设定（200-2000 MHz）
 
     var statusEl = document.getElementById("status");
+    var statusText = document.getElementById("status_text");
     var container = document.getElementById("screen_container");
     var serialOut = document.getElementById("serial_out");
     var serialIn = document.getElementById("serial_in");
     var serialState = document.getElementById("serial_state");
+    var resState = document.getElementById("res_state");
 
     function setStatus(text, isError) {
-      statusEl.textContent = text;
+      statusText.textContent = text;
       statusEl.classList.toggle("error", !!isError);
       statusEl.classList.remove("hidden");
+    }
+    function hideStatus(ms) {
+      setTimeout(function () {
+        if (!statusEl.classList.contains("error")) statusEl.classList.add("hidden");
+      }, ms);
+    }
+    function setState(text, cls) {
+      resState.textContent = text;
+      document.getElementById("dot").className = "dot" + (cls ? " " + cls : "");
     }
 
     if (typeof window.V86 !== "function") {
@@ -213,13 +519,16 @@
       serialOut.scrollTop = serialOut.scrollHeight;
       serialPending = "";
     }, 120);
-    serialIn.addEventListener("keydown", function (ev) {
-      if (ev.key === "Enter" && emulator && emulator.serial0_send) {
+    function sendSerial() {
+      if (emulator && emulator.serial0_send) {
         emulator.serial0_send(serialIn.value + "\n");
         serialIn.value = "";
-        ev.preventDefault();
       }
+    }
+    serialIn.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter") { sendSerial(); ev.preventDefault(); }
     });
+    document.getElementById("btn_serial_send").addEventListener("click", sendSerial);
 
     // 虚拟硬盘：一块内存里的 ArrayBuffer。用 lastImage 作为热重启时的 backing。
     var diskBuf = new ArrayBuffer(DISK_SIZE);
@@ -296,20 +605,14 @@
       emu.add_listener("emulator-ready", function () { setStatus("正在启动 Linux…"); });
       emu.add_listener("emulator-loaded", function () {
         setStatus("Linux 启动中…");
-        setTimeout(function () {
-          if (!statusEl.classList.contains("error")) statusEl.classList.add("hidden");
-        }, 3000);
+        hideStatus(3000);
       });
       emu.add_listener("emulator-started", function () {
-        setTimeout(function () {
-          if (!statusEl.classList.contains("error")) statusEl.classList.add("hidden");
-        }, 5000);
-        resState.textContent = "运行中";
-        document.getElementById("dot").classList.remove("off");
+        hideStatus(5000);
+        setState("运行中", "");
       });
       emu.add_listener("emulator-stopped", function () {
-        resState.textContent = "已关机";
-        document.getElementById("dot").classList.add("off");
+        if (!paused) setState("已关机", "off");
       });
       // 串口输出：ttyS0 的字节流送到下方的串口窗口
       emu.add_listener("serial0-output-byte", function (b) {
@@ -318,13 +621,15 @@
       return emu;
     }
 
-    // 启动前设置：CPU 频率滑条（200-500 MHz），点"开始启动"后才真正创建虚拟机
+    // ---- 启动前设置：CPU 频率滑条（200-500 MHz）、硬盘选择、从硬盘启动、网络中继 ----
     var cpuRange = document.getElementById("cpu_range");
     var cpuVal = document.getElementById("cpu_val");
     var bootCfg = document.getElementById("bootcfg");
     function syncCpu() {
       CPU_MAX = Number(cpuRange.value) * 1e6;
       cpuVal.textContent = cpuRange.value + " MHz";
+      var vc = document.getElementById("val_cpu");
+      if (vc) vc.textContent = cpuRange.value + " MHz";
       try { localStorage.setItem("cpu_mhz", cpuRange.value); } catch (e) {}
     }
     try {
@@ -335,7 +640,9 @@
     } catch (e) {}
     cpuRange.addEventListener("input", syncCpu);
     syncCpu();
+
     var emulator = null;
+    var paused = false;
     var bootDiskFile = document.getElementById("boot_disk_file");
     var bootFromDiskBox = document.getElementById("boot_from_disk");
     var bootDiskInfo = document.getElementById("boot_disk_info");
@@ -361,16 +668,21 @@
     });
     document.getElementById("boot_go").addEventListener("click", function () {
       if (bootFromDiskBox.checked && !prebootDisk) { setStatus("请先选择一个可引导的硬盘", true); return; }
-      bootCfg.style.display = "none";
+      bootCfg.classList.add("hidden");
       paused = false; resetPauseButton();
-      emulator = newEmulator({ disk: prebootDisk || diskBuf, bootFromDisk: bootFromDiskBox.checked });
-      window.emulator = emulator;
-      attachDriveStats();
-      refreshEmuRefs();
+      activateEmulator(newEmulator({ disk: prebootDisk || diskBuf, bootFromDisk: bootFromDiskBox.checked }));
+      var relayInput0 = document.getElementById("network_relay");
       if (!bootFromDiskBox.checked && (!relayInput0 || !relayInput0.value.trim())) {
         setStatus("内联网络模式：已自动嵌入 linux-in-browser-hub 节点（DHCP/DNS/HTTP 代理），无需另开标签页");
       }
     });
+    function activateEmulator(emu) {
+      emulator = emu;
+      window.emulator = emu;
+      attachDriveStats();
+      refreshEmuRefs();
+      setState("启动中…", "busy");
+    }
 
     // ---- I/O 统计：给 IDE 驱动的读写方法加计数（光驱读/写、硬盘读/写） ----
     var io = { cdR: 0, cdW: 0, diskR: 0, diskW: 0 };
@@ -562,13 +874,13 @@
       }
     }
 
-    btnDisk.addEventListener("click", function () {
+    // ---- 下载硬盘：raw / qcow2 选择对话框 ----
+    var dlgDisk = document.getElementById("dlg_disk");
+    function closeDiskDlg() { dlgDisk.classList.remove("open"); }
+    function exportDisk(fmt) {
       if (!emulator) return;
-      var fmt = "raw";
-      try { fmt = (window.prompt("下载格式：raw 或 qcow2", "raw") || "raw").toLowerCase(); } catch (e) {}
       var data = getDiskBuffer();
       if (fmt === "qcow2") {
-        // 生成最小 qcow2 v3：无压缩，cluster 一次写入（新文件）
         try {
           var q = rawToQcow2(new Uint8Array(data));
           streamDownload(q.buffer, "alpine-disk.qcow2");
@@ -576,7 +888,15 @@
       } else {
         streamDownload(wrapSpecialRaw(data).buffer, "alpine-disk.img");
       }
+    }
+    btnDisk.addEventListener("click", function () {
+      if (!emulator) return;
+      dlgDisk.classList.add("open");
     });
+    document.getElementById("dlg_disk_raw").addEventListener("click", function () { closeDiskDlg(); exportDisk("raw"); });
+    document.getElementById("dlg_disk_qcow2").addEventListener("click", function () { closeDiskDlg(); exportDisk("qcow2"); });
+    document.getElementById("dlg_disk_cancel").addEventListener("click", closeDiskDlg);
+    dlgDisk.addEventListener("click", function (ev) { if (ev.target === dlgDisk) closeDiskDlg(); });
 
     // 把线性 raw 包成 qcow2(v3)：header + L1/L2 + 数据簇
     function rawToQcow2(raw) {
@@ -661,10 +981,8 @@
           var ab = bytesToArrayBuffer(raw);
           diskBuf = ab;
           lastImage = null;
-          emulator.destroy();
-          emulator = newEmulator();
-          window.emulator = emulator;
-          attachDriveStats();
+          try { emulator.destroy(); } catch (e) {}
+          activateEmulator(newEmulator());
           setStatus("硬盘已加载：" + f.name + "（" + (raw.length / 1024 / 1024).toFixed(1) + " MB）");
         } catch (e) {
           setStatus("加载硬盘失败：" + e.message, true);
@@ -675,15 +993,16 @@
 
     btnIso.addEventListener("click", function () {
       fetch("image/alpine-virt-3.25.1-x86.iso").then(function (r) { return r.blob(); })
-        .then(function (b) { downloadBlob(b, "alpine-virt-3.25.1-x86.iso"); });
+        .then(function (b) { downloadBlob(b, "alpine-virt-3.25.1-x86.iso"); })
+        .catch(function () { setStatus("下载 ISO 失败", true); });
     });
 
     btnRestart.addEventListener("click", function () {
-      if (!emulator) return;
+      if (!emulator) { bootCfg.classList.remove("hidden"); return; }
       try {
         emulator.restart();
         paused = false; resetPauseButton();
-        resState.textContent = "重启中…";
+        setState("重启中…", "busy");
       } catch (e) {
         setStatus("重启失败：" + e.message, true);
       }
@@ -694,13 +1013,11 @@
       // 先关机释放 CPU，再导出硬盘（避免下载时 VM 还在分配内存）
       try { emulator.stop(); } catch (e) {}
       paused = false; resetPauseButton();
-      resState.textContent = "已关机";
-      document.getElementById("dot").classList.add("off");
+      setState("已关机", "off");
       streamDownload(getDiskBuffer(), "alpine-disk.img");
     });
 
     // ---- 暂停 / 继续 ----
-    var paused = false;
     function resetPauseButton() {
       var b = document.getElementById("btn_pause");
       if (b) b.textContent = "⏸ 暂停";
@@ -711,19 +1028,16 @@
         if (paused) {
           emulator.run(); paused = false;
           resetPauseButton();
-          resState.textContent = "运行中";
-          document.getElementById("dot").classList.remove("off");
+          setState("运行中", "");
         } else {
           emulator.stop(); paused = true;
-          var b = document.getElementById("btn_pause");
-          if (b) b.textContent = "▶ 继续";
-          resState.textContent = "已暂停";
-          document.getElementById("dot").classList.add("off");
+          this.textContent = "▶ 继续";
+          setState("已暂停", "off");
         }
       } catch (e) { setStatus("暂停/继续失败：" + e.message, true); }
     });
 
-    // ---- 全屏 ----
+    // ---- 全屏（原生 fullscreen，指定 #screen） ----
     var screenBox = document.getElementById("screen");
     document.getElementById("btn_fullscreen").addEventListener("click", function () {
       try {
@@ -741,6 +1055,8 @@
       container.style.transform = "scale(" + v + ")";
       container.style.transformOrigin = "0 0";
       scaleVal.textContent = vgaScale.value + "%";
+      var vs = document.getElementById("val_scale");
+      if (vs) vs.textContent = vgaScale.value + "%";
       try { localStorage.setItem("vga_scale", vgaScale.value); } catch (e) {}
     }
     try { var savedScale = localStorage.getItem("vga_scale"); if (savedScale) vgaScale.value = savedScale; } catch (e) {}
@@ -885,7 +1201,7 @@
       } catch (e) { setStatus("发送 Ctrl+C 失败：" + e.message, true); }
     });
 
-    // ---- 记住「从硬盘启动」选择 ----
+    // ---- 记住「从硬盘启动」选择、网络中继设置 ----
     if (bootFromDiskBox) bootFromDiskBox.addEventListener("change", function () {
       try { localStorage.setItem("boot_from_disk", bootFromDiskBox.checked ? "1" : "0"); } catch (e) {}
     });
@@ -893,13 +1209,18 @@
     if (relayInput0 && !relayInput0.value) { try { relayInput0.value = localStorage.getItem("network_relay") || ""; } catch (e) {} }
     if (relayInput0) relayInput0.addEventListener("change", function () {
       try { localStorage.setItem("network_relay", relayInput0.value); } catch (e) {}
+      var vn = document.getElementById("val_net");
+      if (vn) vn.textContent = relayInput0.value.trim() ? relayInput0.value.trim() : "浏览器内联";
     });
+    {
+      var vn0 = document.getElementById("val_net");
+      if (vn0) vn0.textContent = (relayInput0 && relayInput0.value.trim()) ? relayInput0.value.trim() : "浏览器内联";
+    }
     document.getElementById("btn_open_hub").addEventListener("click", function () {
       try { window.open("https://djsjsdjdk982-cell.github.io/linux-in-browser-hub/", "_blank"); } catch (e) { setStatus("打开节点失败：" + e.message, true); }
     });
 
     // ---- 资源窗口 ----
-    var resState = document.getElementById("res_state");
     var resCpu = document.getElementById("res_cpu");
     var resMem = document.getElementById("res_mem");
     var resDisk = document.getElementById("res_disk");
@@ -936,8 +1257,12 @@
         if (v >= 1e3) return (v / 1e3).toFixed(1) + " kHz";
         return Math.round(v) + " Hz";
       }
-      resCpu.textContent = fmtHz(ips) + " / " + fmtHz(base) + "（已用/最高）";
+      resCpu.textContent = fmtHz(ips);
+      var barCpu = document.getElementById("bar_cpu");
+      if (barCpu) barCpu.style.width = Math.min(100, Math.round(ips / base * 100)) + "%";
       resMem.textContent = MEM / 1024 / 1024 + " MB";
+      var resIps = document.getElementById("res_ips");
+      if (resIps) resIps.textContent = fmtHz(ips);
       try {
         var hd = emulator.v86.cpu.devices.ide.primary.master;
         var cd = emulator.v86.cpu.devices.ide.secondary.master;
@@ -945,6 +1270,7 @@
         resCd.textContent = cd && cd.buffer ? "ISO 已挂载" : "空";
       } catch (e) {}
       resSerial.textContent = serialBuffer.length ? "有输出" : "空闲";
+      serialState.textContent = serialBuffer.length ? "有输出" : "空闲";
       (function(){ var dq=window.__dnsQ||0, da=window.__dnsA||0; var t=""; if(window.__dnsErr) t=window.__dnsErr; else if(dq||da) t=dq+"问/"+da+"答"; else t="—"; var el=document.getElementById("res_dns"); if(el) el.textContent=t; })();
       resCdR.textContent = fmtSize(io.cdR);
       resCdW.textContent = fmtSize(io.cdW);
@@ -952,10 +1278,66 @@
       resDiskW.textContent = fmtSize(io.diskW);
     }, 1000);
 
+    // 设置页里的只读参数
+    document.getElementById("val_mem").textContent = (MEM / 1024 / 1024) + " MB";
+    document.getElementById("val_disk").textContent = (DISK_SIZE / 1024 / 1024) + " MB";
+
     // 切页面回来时修正尺寸
     window.addEventListener("resize", function () {
       document.documentElement.style.height = window.innerHeight + "px";
       document.body.style.height = window.innerHeight + "px";
+    });
+
+    // ---- 新界面交互 ----
+    var shotWrap = document.getElementById("shot_wrap");
+    var shotImg = document.getElementById("shot_img");
+    function closeShot() { shotWrap.classList.remove("open"); }
+    document.getElementById("btn_screenshot").addEventListener("click", function () {
+      if (!emulator || !emulator.screen_make_screenshot) return;
+      try {
+        var img = emulator.screen_make_screenshot();
+        if (!img || !img.src) return;
+        shotImg.src = img.src;
+        shotWrap.classList.add("open");
+      } catch (e) { setStatus("截图失败：" + e.message, true); }
+    });
+    document.getElementById("btn_shot_close").addEventListener("click", closeShot);
+    shotWrap.addEventListener("click", function (ev) { if (ev.target === shotWrap) closeShot(); });
+    document.getElementById("btn_shot_save").addEventListener("click", function () {
+      if (!shotImg.src) return;
+      fetch(shotImg.src).then(function (r) { return r.blob(); })
+        .then(function (b) { downloadBlob(b, "linux-screen-" + Date.now() + ".png"); });
+    });
+
+    document.getElementById("detail_head").addEventListener("click", function (ev) {
+      if (ev.target.closest("button")) return;
+      document.getElementById("detail").classList.toggle("collapsed");
+    });
+
+    var tabs = document.getElementById("tabs");
+    tabs.addEventListener("click", function (ev) {
+      var tab = ev.target.closest(".tab");
+      if (!tab) return;
+      Array.prototype.forEach.call(tabs.querySelectorAll(".tab"), function (t) {
+        t.classList.toggle("active", t === tab);
+      });
+      ["serial", "input", "storage", "res", "settings"].forEach(function (name) {
+        document.getElementById("panel_" + name).classList.toggle("active", name === tab.dataset.tab);
+      });
+    });
+
+    document.getElementById("btn_serial_clear").addEventListener("click", function () {
+      serialBuffer = "";
+      serialPending = "";
+      serialOut.textContent = "";
+    });
+
+    // 「重新设置启动」：回到启动前设置，重新选择 CPU / 硬盘 / 网络
+    document.getElementById("btn_boot_reset").addEventListener("click", function () {
+      try { if (emulator) emulator.stop(); } catch (e) {}
+      paused = false; resetPauseButton();
+      setState("等待启动", "busy");
+      document.getElementById("bootcfg").classList.remove("hidden");
     });
 
     // ---- 长输出自动滚到底部（VGA 25 行固定，窗口矮时会被裁；用户接近底部时自动跟随）----
